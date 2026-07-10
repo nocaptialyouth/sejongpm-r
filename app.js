@@ -16,6 +16,8 @@
     activeFilters: $("#activeFilters"),
     dialog: $("#detailDialog"),
     dialogContent: $("#dialogContent"),
+    homepageDialog: $("#homepageDialog"),
+    homepageDialogContent: $("#homepageDialogContent"),
     favoriteToggle: $("#favoriteToggle"),
     toast: $("#toast"),
   };
@@ -41,10 +43,10 @@
   const VERIFIED = /HIRA|공식|공단|홈페이지 확인|개별확인|위키/;
   const NEEDS_CALL = /확인필요|후보|전화확인/;
   
-  // Sejong-si dong/eup/myeon order
+  // Sejong-si 12 dong/eup/myeon sorting order
   const districtOrder = [
     "도담동", "나성동", "소담동", "어진동", "새롬동", "대평동",
-    "조치원읍", "연서면", "장군면"
+    "아름동", "다정동", "보람동", "조치원읍", "연서면", "장군면"
   ];
 
   const escapeHtml = (value = "") => String(value).replace(/[&<>"']/g, (char) => ({
@@ -148,8 +150,8 @@
     });
 
     return filtered.sort((a, b) => {
-      if (elements.sort.value === "name") return a.name.localeCompare(b.name, "ko");
-      if (elements.sort.value === "district") {
+      if (elements.sort?.value === "name") return a.name.localeCompare(b.name, "ko");
+      if (elements.sort?.value === "district") {
         return districtOrder.indexOf(a.district) - districtOrder.indexOf(b.district) || a.name.localeCompare(b.name, "ko");
       }
       return verifiedScore(b) - verifiedScore(a) || a.name.localeCompare(b.name, "ko");
@@ -200,7 +202,9 @@
         <div class="card-actions">
           ${phoneLink}
           <a href="${mapUrl(item)}" target="_blank" rel="noopener">지도 보기</a>
-          <a href="${escapeHtml(homepage || homepageSearchUrl(item))}" target="_blank" rel="noopener">${homepage ? "홈페이지" : "홈페이지 찾기"}</a>
+          ${homepage
+            ? `<a href="#" data-action="homepage-select" data-id="${escapeHtml(item.id)}">홈페이지</a>`
+            : `<a href="${escapeHtml(homepageSearchUrl(item))}" target="_blank" rel="noopener">홈페이지 찾기</a>`}
           <button class="detail-button" data-action="detail">상세 보기</button>
         </div>
       </article>`;
@@ -208,15 +212,18 @@
 
   function render() {
     const items = filterData();
-    elements.resultCount.textContent = items.length.toLocaleString("ko-KR");
-    elements.results.innerHTML = items.map(cardTemplate).join("");
-    elements.results.hidden = items.length === 0;
-    elements.empty.hidden = items.length !== 0;
+    if (elements.resultCount) elements.resultCount.textContent = items.length.toLocaleString("ko-KR");
+    if (elements.results) {
+      elements.results.innerHTML = items.map(cardTemplate).join("");
+      elements.results.hidden = items.length === 0;
+    }
+    if (elements.empty) elements.empty.hidden = items.length !== 0;
     renderActiveFilters();
     renderHeroSuggestions(items);
   }
 
   function renderHeroSuggestions(items) {
+    if (!elements.heroSuggestions) return;
     if (!state.query) {
       elements.heroSuggestions.hidden = true;
       elements.heroSuggestions.innerHTML = "";
@@ -244,6 +251,7 @@
   }
 
   function renderActiveFilters() {
+    if (!elements.activeFilters) return;
     const chips = [];
     if (state.query) chips.push(["query", `검색: ${state.query}`]);
     if (state.district) chips.push(["district", state.district]);
@@ -297,6 +305,7 @@
   }
 
   function openDetail(item) {
+    if (!elements.dialogContent || !elements.dialog) return;
     activeDetailItem = item;
     const phoneAction = isPhone(item.phone)
       ? `<a href="tel:${escapeHtml(item.phone)}" data-phone="${escapeHtml(item.phone)}" data-name="${escapeHtml(item.name)}">☎ 전화번호 보기</a>`
@@ -316,7 +325,9 @@
           ${phoneAction}
           <a href="${mapUrl(item)}" target="_blank" rel="noopener">네이버 지도 ↗</a>
           <a href="${kakaoMapUrl(item)}" target="_blank" rel="noopener">카카오맵 ↗</a>
-          <a href="${escapeHtml(homepage || homepageSearchUrl(item))}" target="_blank" rel="noopener">${homepage ? "공식 홈페이지 ↗" : "홈페이지 찾기 ↗"}</a>
+          ${homepage
+            ? `<a href="#" data-action="homepage-select" data-id="${escapeHtml(item.id)}">공식 홈페이지 ↗</a>`
+            : `<a href="${escapeHtml(homepageSearchUrl(item))}" target="_blank" rel="noopener">홈페이지 찾기 ↗</a>`}
           <a href="${youtubeUrl(item)}" target="_blank" rel="noopener" style="background: #ffebeb; border-color: #ffd6d6; color: #e50914;">유튜브 검색 ↗</a>
           <button type="button" data-copy="${escapeHtml(item.address)}">주소 복사</button>
           <button type="button" data-share="${escapeHtml(item.id)}">정보 공유</button>
@@ -326,7 +337,47 @@
           <dt>근거 자료</dt><dd class="source-links">${sourceLinks(item.sources)}</dd>
         </dl>
       </div>`;
-    elements.dialog.showModal();
+    
+    if (typeof elements.dialog.showModal === "function") {
+      elements.dialog.showModal();
+    } else {
+      elements.dialog.setAttribute("open", "true");
+    }
+  }
+
+  function openHomepageSelect(item) {
+    if (!elements.homepageDialogContent || !elements.homepageDialog) return;
+    const homepage = homepageUrl(item);
+    const searchUrl = homepageSearchUrl(item);
+    
+    elements.homepageDialogContent.innerHTML = `
+      <div class="homepage-dialog-header">
+        <div>
+          <p>${escapeHtml(item.district)} · ${escapeHtml(item.type)}</p>
+          <h3 id="homepageDialogTitle">${escapeHtml(item.name)}</h3>
+        </div>
+        <button class="homepage-dialog-close" aria-label="닫기">×</button>
+      </div>
+      <div class="homepage-dialog-body">
+        <p class="homepage-dialog-desc">
+          병원 공식 웹사이트가 일시적으로 점검 중이거나 모바일 환경에 따라 접속이 원활하지 않을 수 있습니다. 접속 경로를 선택해 주세요.
+        </p>
+        <a href="${escapeHtml(homepage)}" class="homepage-btn-option primary" target="_blank" rel="noopener">
+          <span>🌐 공식 홈페이지 바로가기</span>
+          <span class="btn-icon">›</span>
+        </a>
+        <a href="${escapeHtml(searchUrl)}" class="homepage-btn-option naver" target="_blank" rel="noopener">
+          <span>💚 네이버에서 병원 검색하기</span>
+          <span class="btn-icon">›</span>
+        </a>
+      </div>
+    `;
+    
+    if (typeof elements.homepageDialog.showModal === "function") {
+      elements.homepageDialog.showModal();
+    } else {
+      elements.homepageDialog.setAttribute("open", "true");
+    }
   }
 
   function saveFavorites() {
@@ -369,9 +420,9 @@
         row.querySelectorAll(".drawer-chip").forEach((x) => x.classList.remove("active"));
         el.classList.add("active");
         state.district = el.dataset.district;
-        elements.district.value = el.dataset.district;
+        if (elements.district) elements.district.value = el.dataset.district;
         
-        document.querySelector(".directory").scrollIntoView({ behavior: "smooth", block: "start" });
+        document.querySelector(".directory")?.scrollIntoView({ behavior: "smooth", block: "start" });
         render();
       });
     });
@@ -379,11 +430,11 @@
 
   function resetAll() {
     Object.assign(state, { query: "", district: "", type: "", verification: "", preset: "", favoritesOnly: false });
-    elements.search.value = "";
-    elements.district.value = "";
-    elements.type.value = "";
-    elements.verification.value = "";
-    elements.favoriteToggle.setAttribute("aria-pressed", "false");
+    if (elements.search) elements.search.value = "";
+    if (elements.district) elements.district.value = "";
+    if (elements.type) elements.type.value = "";
+    if (elements.verification) elements.verification.value = "";
+    elements.favoriteToggle?.setAttribute("aria-pressed", "false");
     document.querySelectorAll("[data-preset]").forEach((button) => button.classList.remove("active"));
     document.querySelectorAll("#districtRow .drawer-chip").forEach((el) => {
       el.classList.toggle("active", (el.dataset.district || "") === "");
@@ -392,10 +443,11 @@
   }
 
   function showToast(message) {
+    if (!elements.toast) return;
     elements.toast.textContent = message;
     elements.toast.classList.add("show");
     window.clearTimeout(showToast.timer);
-    showToast.timer = window.setTimeout(() => elements.toast.classList.remove("show"), 1700);
+    showToast.timer = window.setTimeout(() => elements.toast?.classList.remove("show"), 1700);
   }
 
   async function copyText(text) {
@@ -409,7 +461,11 @@
     textarea.style.opacity = "0";
     document.body.appendChild(textarea);
     textarea.select();
-    document.execCommand("copy");
+    try {
+      document.execCommand("copy");
+    } catch (e) {
+      console.warn("Copy command failed", e);
+    }
     textarea.remove();
   }
 
@@ -423,23 +479,33 @@
       const valB = idxB === -1 ? 999 : idxB;
       return valA - valB || a.localeCompare(b, "ko");
     });
-    uniqueDistricts.forEach((value) => elements.district.add(new Option(value, value)));
+    if (elements.district) {
+      uniqueDistricts.forEach((value) => elements.district.add(new Option(value, value)));
+    }
 
     // Unique types sorted alphabetically
     const uniqueTypes = [...new Set(data.map((item) => item.type))].filter(Boolean);
     uniqueTypes.sort((a, b) => a.localeCompare(b, "ko"));
-    uniqueTypes.forEach((value) => elements.type.add(new Option(value, value)));
+    if (elements.type) {
+      uniqueTypes.forEach((value) => elements.type.add(new Option(value, value)));
+    }
 
-    $("#totalStat").textContent = data.length;
-    $("#districtStat").textContent = new Set(data.map((item) => item.district).filter(Boolean)).size;
-    $("#confirmedStat").textContent = data.filter((item) => /있음/.test(item.rehabDept)).length;
-    $("#recoveryStat").textContent = data.filter((item) => /한방/.test(item.rehabDept || item.type)).length;
+    const totalStatEl = $("#totalStat");
+    const districtStatEl = $("#districtStat");
+    const confirmedStatEl = $("#confirmedStat");
+    const recoveryStatEl = $("#recoveryStat");
+
+    if (totalStatEl) totalStatEl.textContent = data.length;
+    if (districtStatEl) districtStatEl.textContent = new Set(data.map((item) => item.district).filter(Boolean)).size;
+    if (confirmedStatEl) confirmedStatEl.textContent = data.filter((item) => /있음/.test(item.rehabDept)).length;
+    if (recoveryStatEl) recoveryStatEl.textContent = data.filter((item) => /한방/.test(item.rehabDept || item.type)).length;
     
     renderDistrictRow();
   }
 
-  elements.search.addEventListener("input", (event) => { state.query = event.target.value.trim(); render(); });
-  elements.heroSuggestions.addEventListener("click", (event) => {
+  elements.search?.addEventListener("input", (event) => { state.query = event.target.value.trim(); render(); });
+  
+  elements.heroSuggestions?.addEventListener("click", (event) => {
     const suggestion = event.target.closest("[data-suggestion-id]");
     if (suggestion) {
       const item = data.find((record) => String(record.id) === suggestion.dataset.suggestionId);
@@ -447,70 +513,77 @@
       return;
     }
     if (event.target.closest("[data-suggestion-more]")) {
-      document.querySelector(".directory").scrollIntoView({ behavior: "smooth", block: "start" });
+      document.querySelector(".directory")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   });
-  elements.district.addEventListener("change", (event) => { 
+
+  elements.district?.addEventListener("change", (event) => { 
     state.district = event.target.value; 
     document.querySelectorAll("#districtRow .drawer-chip").forEach((el) => {
       el.classList.toggle("active", (el.dataset.district || "") === state.district);
     });
     render(); 
   });
-  elements.type.addEventListener("change", (event) => { state.type = event.target.value; render(); });
-  elements.verification.addEventListener("change", (event) => { state.verification = event.target.value; render(); });
-  elements.sort.addEventListener("change", render);
-  $("#resetButton").addEventListener("click", resetAll);
-  $("#emptyReset").addEventListener("click", resetAll);
-  $("#printButton").addEventListener("click", () => window.print());
+  
+  elements.type?.addEventListener("change", (event) => { state.type = event.target.value; render(); });
+  elements.verification?.addEventListener("change", (event) => { state.verification = event.target.value; render(); });
+  elements.sort?.addEventListener("change", render);
+  
+  $("#resetButton")?.addEventListener("click", resetAll);
+  $("#emptyReset")?.addEventListener("click", resetAll);
+  $("#printButton")?.addEventListener("click", () => window.print());
 
-  document.querySelector(".quick-filters").addEventListener("click", (event) => {
+  document.querySelector(".quick-filters")?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-preset]");
     if (!button) return;
     state.preset = state.preset === button.dataset.preset ? "" : button.dataset.preset;
     document.querySelectorAll("[data-preset]").forEach((item) => item.classList.toggle("active", item.dataset.preset === state.preset));
-    document.querySelector(".directory").scrollIntoView({ behavior: "smooth", block: "start" });
+    document.querySelector(".directory")?.scrollIntoView({ behavior: "smooth", block: "start" });
     render();
   });
 
-  elements.favoriteToggle.addEventListener("click", () => {
+  elements.favoriteToggle?.addEventListener("click", () => {
     state.favoritesOnly = !state.favoritesOnly;
     elements.favoriteToggle.setAttribute("aria-pressed", String(state.favoritesOnly));
     render();
   });
 
-  elements.activeFilters.addEventListener("click", (event) => {
+  elements.activeFilters?.addEventListener("click", (event) => {
     const button = event.target.closest("[data-remove]");
     if (!button) return;
     const key = button.dataset.remove;
-    if (key === "query") { state.query = ""; elements.search.value = ""; }
+    if (key === "query") { state.query = ""; if (elements.search) elements.search.value = ""; }
     if (key === "district") { 
       state.district = ""; 
-      elements.district.value = ""; 
+      if (elements.district) elements.district.value = ""; 
       document.querySelectorAll("#districtRow .drawer-chip").forEach((el) => {
         el.classList.toggle("active", (el.dataset.district || "") === "");
       });
     }
-    if (key === "type") { state.type = ""; elements.type.value = ""; }
-    if (key === "verification") { state.verification = ""; elements.verification.value = ""; }
+    if (key === "type") { state.type = ""; if (elements.type) elements.type.value = ""; }
+    if (key === "verification") { state.verification = ""; if (elements.verification) elements.verification.value = ""; }
     if (key === "preset") {
       state.preset = "";
       document.querySelectorAll("[data-preset]").forEach((item) => item.classList.remove("active"));
     }
     if (key === "favorites") {
       state.favoritesOnly = false;
-      elements.favoriteToggle.setAttribute("aria-pressed", "false");
+      elements.favoriteToggle?.setAttribute("aria-pressed", "false");
     }
     render();
   });
 
-  elements.results.addEventListener("click", (event) => {
+  elements.results?.addEventListener("click", (event) => {
     const card = event.target.closest("[data-id]");
     const action = event.target.closest("[data-action]");
     if (!card || !action) return;
     const item = data.find((record) => String(record.id) === card.dataset.id);
     if (!item) return;
     if (action.dataset.action === "detail") openDetail(item);
+    if (action.dataset.action === "homepage-select") {
+      event.preventDefault();
+      openHomepageSelect(item);
+    }
     if (action.dataset.action === "favorite") {
       const id = String(item.id);
       state.favorites.has(id) ? state.favorites.delete(id) : state.favorites.add(id);
@@ -520,8 +593,15 @@
     }
   });
 
-  elements.dialog.addEventListener("click", async (event) => {
-    if (event.target === elements.dialog || event.target.closest(".dialog-close")) elements.dialog.close();
+  elements.dialog?.addEventListener("click", async (event) => {
+    const isCloseBtn = event.target.closest(".dialog-close");
+    if (event.target === elements.dialog || isCloseBtn) {
+      if (typeof elements.dialog.close === "function") {
+        elements.dialog.close();
+      } else {
+        elements.dialog.removeAttribute("open");
+      }
+    }
     const copyButton = event.target.closest("[data-copy]");
     if (copyButton) {
       await copyText(copyButton.dataset.copy);
@@ -535,16 +615,34 @@
         showToast("상세 정보를 복사했습니다. 필요한 곳에 붙여넣어 공유하세요!");
       }
     }
+    const homepageSelectBtn = event.target.closest('[data-action="homepage-select"]');
+    if (homepageSelectBtn) {
+      event.preventDefault();
+      const item = data.find((record) => String(record.id) === homepageSelectBtn.dataset.id);
+      if (item) openHomepageSelect(item);
+    }
+  });
+
+  elements.homepageDialog?.addEventListener("click", (event) => {
+    const isCloseBtn = event.target.closest(".homepage-dialog-close");
+    const isOptionBtn = event.target.closest(".homepage-btn-option");
+    if (event.target === elements.homepageDialog || isCloseBtn || isOptionBtn) {
+      if (typeof elements.homepageDialog.close === "function") {
+        elements.homepageDialog.close();
+      } else {
+        elements.homepageDialog.removeAttribute("open");
+      }
+    }
   });
 
   document.addEventListener("keydown", (event) => {
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k") {
       event.preventDefault();
-      elements.search.focus();
+      elements.search?.focus();
     }
-    if (event.key === "Escape" && elements.search.value && !elements.dialog.open) {
+    if (event.key === "Escape" && elements.search?.value && (!elements.dialog || !elements.dialog.hasAttribute("open"))) {
       state.query = "";
-      elements.search.value = "";
+      if (elements.search) elements.search.value = "";
       render();
     }
   });
@@ -562,7 +660,7 @@
     document.getElementById(targetId)?.classList.add("active");
   });
 
-  // 전화번호 클릭 시 안내 팝업 및 복사
+  // 전화번호 클릭 시 안내 팝업창 표시 및 복사
   document.addEventListener("click", async (event) => {
     const phoneBtn = event.target.closest("[data-phone]");
     if (!phoneBtn) return;
